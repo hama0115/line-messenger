@@ -4,7 +4,7 @@ LINE 公式アカウントを複数人グループに招待し、メンバーの
 
 - **Runtime**: Cloudflare Workers (Hono)
 - **DB**: Supabase (Postgres)
-- **LLM**: OpenAI API（空き文面の構造化・変更検知）
+- **解析**: 日付の取り込み・変更は主にルールベース（口語の一部は LLM フォールバック）
 
 ## できること
 
@@ -13,6 +13,8 @@ LINE 公式アカウントを複数人グループに招待し、メンバーの
 3. 「候補」「状況」「ヘルプ」コマンド
 
 > LINE Messaging API はボット参加前の過去ログを取得できません。初回は空き文面の貼り付けが必要です。
+
+**グループ運用の説明書:** [docs/使い方.md](docs/使い方.md)
 
 ## セットアップ
 
@@ -30,7 +32,7 @@ npm run typecheck
 ### 2. Supabase
 
 1. プロジェクトを作成
-2. SQL Editor で [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql) を実行
+2. SQL Editor で [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql) を実行（既存DBなら [`002_add_time_note.sql`](supabase/migrations/002_add_time_note.sql) も）
 3. Project URL と `service_role` キーを `.dev.vars` に設定
 
 ### 3. LINE Developers
@@ -78,44 +80,46 @@ npm run deploy
 
 ## 使い方（グループ）
 
+運用ルール・取り込みと通常メッセージの使い分けは **[docs/使い方.md](docs/使い方.md)** を参照。
+
+要約:
+
 1. 公式アカウントをグループに招待
-2. 空き情報を貼り付け:
-
-```
-取り込み
-太郎: 4/10-12, 4/20 OK
-花子: 4/11-15 空いてる
-次郎: 4/12は厳しい、4/20は大丈夫
-```
-
-3. 変更があれば普通に発言（例: `4/12はやはり無理かも`）→ ボットが再提案
-4. その他コマンド: `候補` / `状況` / `ヘルプ`
+2. `取り込み` でプロフィール名付きの空きを貼る（その人は全置換）
+3. 1日の変更は普通のメッセージで送る
+4. `候補` / `状況` / `ヘルプ`
 
 ## 候補日ロジック
 
 - 対象は取り込み時に推定した `target_month`（YYYY-MM）
-- 優先: 全員 `free`
+- 書いていない日は不可
+- 優先: 全員 `free`（時間指定があれば注釈）
 - 次点: `busy` がおらず `maybe` のみ混在
-- 最大 5 日を提案
+- 最大 14 日まで提案
 
 ## プロジェクト構成
 
 ```
 src/
   index.ts              # Hono + webhook
-  bot/commands.ts       # コマンド解析
+  bot/commands.ts       # コマンド解析・ヘルプ文
   bot/handlers.ts       # 取り込み・監視・返信
   line/client.ts        # LINE Messaging API
   line/verify.ts        # 署名検証
-  parse/llm.ts          # OpenAI 構造化
+  parse/dates.ts        # ルールベース日付解析
+  parse/llm.ts          # OpenAI フォールバック
   schedule/compute.ts   # 候補日交差
   db/supabase.ts        # Supabase アクセス
   types.ts
+docs/
+  使い方.md             # グループ運用の説明書
 supabase/migrations/
   001_init.sql
+  002_add_time_note.sql
 ```
 
 ## 注意
 
-- 取り込み時の表示名と LINE の表示名が違うと、変更監視時に別人として扱われることがあります。できるだけ実名（LINE 表示名）で貼ってください。
-- グループの全テキストを受信しますが、日程っぽいキーワードがある場合のみ LLM を呼びます。
+- 取り込み名は LINE プロフィール名に合わせる（連絡先の呼び名ではない）
+- `取り込み` は全置換。1日修正は通常メッセージ
+- 口語・方言（行かれへん / 埋まって など）は取りこぼすことがある
