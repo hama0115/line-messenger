@@ -17,7 +17,7 @@ export function computeCandidates(
 
   const byDate = new Map<
     string,
-    Map<string, AvailabilityStatus>
+    Map<string, { status: AvailabilityStatus; timeNote: string | null }>
   >();
 
   for (const row of availability) {
@@ -27,7 +27,10 @@ export function computeCandidates(
       memberMap = new Map();
       byDate.set(row.date, memberMap);
     }
-    memberMap.set(row.member_id, row.status);
+    memberMap.set(row.member_id, {
+      status: row.status,
+      timeNote: row.time_note ?? null,
+    });
   }
 
   const candidates: CandidateDate[] = [];
@@ -37,12 +40,18 @@ export function computeCandidates(
     const freeNames: string[] = [];
     const maybeNames: string[] = [];
     const busyNames: string[] = [];
+    const timeNotes: Array<{ name: string; note: string }> = [];
 
     for (const member of members) {
-      const status = memberMap.get(member.id) ?? "busy";
+      const entry = memberMap.get(member.id);
+      const status = entry?.status ?? "busy";
       if (status === "free") freeNames.push(member.display_name);
       else if (status === "maybe") maybeNames.push(member.display_name);
       else busyNames.push(member.display_name);
+
+      if (entry?.timeNote && (status === "free" || status === "maybe")) {
+        timeNotes.push({ name: member.display_name, note: entry.timeNote });
+      }
     }
 
     if (busyNames.length > 0) continue;
@@ -54,6 +63,7 @@ export function computeCandidates(
         freeNames,
         maybeNames,
         busyNames,
+        timeNotes,
       });
     } else if (freeNames.length + maybeNames.length === members.length) {
       candidates.push({
@@ -62,6 +72,7 @@ export function computeCandidates(
         freeNames,
         maybeNames,
         busyNames,
+        timeNotes,
       });
     }
   }
@@ -83,6 +94,14 @@ export function formatDateJa(dateStr: string): string {
   return `${m}/${d}（${weekday}）`;
 }
 
+function formatTimeNotes(
+  timeNotes: Array<{ name: string; note: string }>
+): string | null {
+  if (!timeNotes.length) return null;
+  // Only show people who have a time constraint (already filtered)
+  return timeNotes.map((t) => `${t.name}:${t.note}`).join(" / ");
+}
+
 export function formatProposalSummary(
   candidates: CandidateDate[],
   version: number,
@@ -102,6 +121,10 @@ export function formatProposalSummary(
         lines.push(
           `・${formatDateJa(c.date)} — ${free} 空き / ${maybe} maybe`
         );
+      }
+      const notes = formatTimeNotes(c.timeNotes ?? []);
+      if (notes) {
+        lines.push(`  （${notes}）`);
       }
     }
   }

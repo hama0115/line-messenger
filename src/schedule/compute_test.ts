@@ -38,6 +38,7 @@ const availability: AvailabilityRow[] = [
     date: "2026-04-12",
     status: "free",
     raw_text: null,
+    time_note: null,
     updated_at: "",
   },
   {
@@ -47,6 +48,7 @@ const availability: AvailabilityRow[] = [
     date: "2026-04-12",
     status: "free",
     raw_text: null,
+    time_note: "夜から",
     updated_at: "",
   },
   {
@@ -56,6 +58,7 @@ const availability: AvailabilityRow[] = [
     date: "2026-04-20",
     status: "free",
     raw_text: null,
+    time_note: null,
     updated_at: "",
   },
   {
@@ -65,6 +68,7 @@ const availability: AvailabilityRow[] = [
     date: "2026-04-20",
     status: "maybe",
     raw_text: null,
+    time_note: "PM",
     updated_at: "",
   },
   {
@@ -74,6 +78,7 @@ const availability: AvailabilityRow[] = [
     date: "2026-04-21",
     status: "free",
     raw_text: null,
+    time_note: null,
     updated_at: "",
   },
   {
@@ -83,6 +88,7 @@ const availability: AvailabilityRow[] = [
     date: "2026-04-21",
     status: "busy",
     raw_text: null,
+    time_note: null,
     updated_at: "",
   },
 ];
@@ -91,8 +97,15 @@ const candidates = computeCandidates(members, availability, "2026-04", 5);
 assert(candidates.length === 2, `expected 2 candidates, got ${candidates.length}`);
 assert(candidates[0].date === "2026-04-12", "all_free should rank first");
 assert(candidates[0].tier === "all_free", "expected all_free");
+assert(
+  candidates[0].timeNotes.some((t) => t.note === "夜から"),
+  "time note on all_free"
+);
 assert(candidates[1].date === "2026-04-20", "with_maybe second");
 assert(candidates[1].tier === "with_maybe", "expected with_maybe");
+
+const summaryWithNotes = formatProposalSummary(candidates, 1);
+assert(summaryWithNotes.includes("夜から"), "summary shows time note");
 
 // Unmentioned member on a date = busy (不可)
 const partialAvailability: AvailabilityRow[] = [
@@ -103,6 +116,7 @@ const partialAvailability: AvailabilityRow[] = [
     date: "2026-04-15",
     status: "free",
     raw_text: null,
+    time_note: null,
     updated_at: "",
   },
 ];

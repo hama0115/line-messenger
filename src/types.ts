@@ -98,6 +98,7 @@ export interface ParsedAvailabilityEntry {
   dates: Array<{
     date: string; // YYYY-MM-DD
     status: AvailabilityStatus;
+    timeNote?: string; // e.g. 夜から / PM / 18時以降
   }>;
   note?: string;
 }
@@ -126,6 +127,8 @@ export interface CandidateDate {
   freeNames: string[];
   maybeNames: string[];
   busyNames: string[];
+  /** Only members who have a time constraint that day */
+  timeNotes: Array<{ name: string; note: string }>;
 }
 
 export interface GroupRow {
@@ -154,6 +157,7 @@ export interface AvailabilityRow {
   date: string;
   status: AvailabilityStatus;
   raw_text: string | null;
+  time_note: string | null;
   updated_at: string;
 }
 

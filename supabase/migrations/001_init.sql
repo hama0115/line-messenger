@@ -32,6 +32,7 @@ create table if not exists availability (
   date date not null,
   status text not null check (status in ('free', 'busy', 'maybe')),
   raw_text text,
+  time_note text, -- e.g. 夜から / PM / 18時以降
   updated_at timestamptz not null default now(),
   unique (group_id, member_id, date)
 );

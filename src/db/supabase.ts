@@ -149,7 +149,11 @@ export async function replaceMemberAvailability(
   sb: SupabaseClient,
   groupId: string,
   memberId: string,
-  entries: Array<{ date: string; status: AvailabilityStatus }>,
+  entries: Array<{
+    date: string;
+    status: AvailabilityStatus;
+    timeNote?: string;
+  }>,
   rawText?: string
 ): Promise<void> {
   const { error: delError } = await sb
@@ -167,19 +171,35 @@ export async function replaceMemberAvailability(
     member_id: memberId,
     date: e.date,
     status: e.status,
-    raw_text: rawText ?? null,
+    time_note: e.timeNote ?? null,
+    // Fallback storage if time_note column is not migrated yet
+    raw_text: e.timeNote ?? rawText ?? null,
     updated_at: new Date().toISOString(),
   }));
 
-  const { error } = await sb.from("availability").insert(rows);
-  if (error) throw new Error(`replaceMemberAvailability insert: ${error.message}`);
+  const inserted = await sb.from("availability").insert(rows);
+  if (inserted.error && /time_note/i.test(inserted.error.message)) {
+    const fallback = rows.map(({ time_note: _t, ...rest }) => rest);
+    const retry = await sb.from("availability").insert(fallback);
+    if (retry.error) {
+      throw new Error(`replaceMemberAvailability insert: ${retry.error.message}`);
+    }
+    return;
+  }
+  if (inserted.error) {
+    throw new Error(`replaceMemberAvailability insert: ${inserted.error.message}`);
+  }
 }
 
 export async function upsertAvailabilityEntries(
   sb: SupabaseClient,
   groupId: string,
   memberId: string,
-  entries: Array<{ date: string; status: AvailabilityStatus }>,
+  entries: Array<{
+    date: string;
+    status: AvailabilityStatus;
+    timeNote?: string;
+  }>,
   rawText?: string
 ): Promise<void> {
   if (entries.length === 0) return;
@@ -189,15 +209,27 @@ export async function upsertAvailabilityEntries(
     member_id: memberId,
     date: e.date,
     status: e.status,
-    raw_text: rawText ?? null,
+    time_note: e.timeNote ?? null,
+    raw_text: e.timeNote ?? rawText ?? null,
     updated_at: new Date().toISOString(),
   }));
 
-  const { error } = await sb.from("availability").upsert(rows, {
+  const upserted = await sb.from("availability").upsert(rows, {
     onConflict: "group_id,member_id,date",
   });
-
-  if (error) throw new Error(`upsertAvailabilityEntries: ${error.message}`);
+  if (upserted.error && /time_note/i.test(upserted.error.message)) {
+    const fallback = rows.map(({ time_note: _t, ...rest }) => rest);
+    const retry = await sb.from("availability").upsert(fallback, {
+      onConflict: "group_id,member_id,date",
+    });
+    if (retry.error) {
+      throw new Error(`upsertAvailabilityEntries: ${retry.error.message}`);
+    }
+    return;
+  }
+  if (upserted.error) {
+    throw new Error(`upsertAvailabilityEntries: ${upserted.error.message}`);
+  }
 }
 
 export async function listAvailability(
@@ -210,7 +242,11 @@ export async function listAvailability(
     .eq("group_id", groupId);
 
   if (error) throw new Error(`listAvailability: ${error.message}`);
-  return (data ?? []) as AvailabilityRow[];
+  return ((data ?? []) as AvailabilityRow[]).map((row) => ({
+    ...row,
+    // Prefer dedicated column; fall back to raw_text used as time note storage
+    time_note: row.time_note ?? row.raw_text ?? null,
+  }));
 }
 
 export async function getLatestProposal(

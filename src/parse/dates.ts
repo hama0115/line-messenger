@@ -60,6 +60,35 @@ function classifyClause(clause: string): AvailabilityStatus {
   return "free";
 }
 
+/** Extract a short time constraint label; omit plain all-day availability. */
+export function extractTimeNote(clause: string): string | undefined {
+  const t = clause.trim();
+  const patterns: Array<[RegExp, string | ((m: RegExpMatchArray) => string)]> = [
+    [/仕事なければ/u, "仕事なければ"],
+    [/(\d{1,2})\s*[:：]\s*(\d{2})\s*以降/u, (m) => `${m[1]}:${m[2]}以降`],
+    [/(\d{1,2})\s*時\s*以降/u, (m) => `${m[1]}時以降`],
+    [/夜から/u, "夜から"],
+    [/夕方から/u, "夕方から"],
+    [/午後から/u, "午後から"],
+    [/\bPM\b|ＰＭ|午後/iu, "PM"],
+    [/朝から|午前/u, "午前"],
+    [/終日|一日/u, "終日"],
+  ];
+
+  const notes: string[] = [];
+  for (const [re, label] of patterns) {
+    const m = t.match(re);
+    if (!m) continue;
+    const note = typeof label === "function" ? label(m) : label;
+    if (!notes.includes(note)) notes.push(note);
+  }
+
+  // Skip annotation when only all-day with no partial/conditional constraint
+  if (notes.length === 1 && notes[0] === "終日") return undefined;
+  if (notes.length === 0) return undefined;
+  return notes.join("・");
+}
+
 type Span = { start: number; end: number; dates: string[] };
 
 function extractSpans(text: string, today: Date): Span[] {
@@ -78,16 +107,13 @@ function extractSpans(text: string, today: Date): Span[] {
       month2 = Number(m[3]);
       day2 = Number(m[4]);
     } else {
-      // 1/5~8 → same month, days 5..8
       month2 = month1;
       day2 = Number(m[3]);
     }
 
     const y1 = resolveYear(month1, day1, today);
     let y2 = resolveYear(month2, day2, today);
-    if (
-      Date.UTC(y2, month2 - 1, day2) < Date.UTC(y1, month1 - 1, day1)
-    ) {
+    if (Date.UTC(y2, month2 - 1, day2) < Date.UTC(y1, month1 - 1, day1)) {
       y2 = y1;
     }
     const dates = eachDay(y1, month1, day1, y2, month2, day2);
@@ -120,18 +146,22 @@ export function parseMemberAvailabilityText(
   today = new Date()
 ): ParsedAvailabilityEntry {
   const spans = extractSpans(body, today);
-  const byDate = new Map<string, AvailabilityStatus>();
+  const byDate = new Map<
+    string,
+    { status: AvailabilityStatus; timeNote?: string }
+  >();
 
   for (let i = 0; i < spans.length; i++) {
     const span = spans[i];
     const nextStart = i + 1 < spans.length ? spans[i + 1].start : body.length;
     const clause = body.slice(span.start, nextStart);
     const status = classifyClause(clause);
+    const timeNote = extractTimeNote(clause);
     const rank = { busy: 3, maybe: 2, free: 1 } as const;
     for (const date of span.dates) {
       const prev = byDate.get(date);
-      if (!prev || rank[status] >= rank[prev]) {
-        byDate.set(date, status);
+      if (!prev || rank[status] >= rank[prev.status]) {
+        byDate.set(date, { status, timeNote });
       }
     }
   }
@@ -140,7 +170,11 @@ export function parseMemberAvailabilityText(
     displayName,
     dates: [...byDate.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([date, status]) => ({ date, status })),
+      .map(([date, v]) => ({
+        date,
+        status: v.status,
+        timeNote: v.timeNote,
+      })),
     note: body.slice(0, 80),
   };
 }

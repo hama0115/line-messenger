@@ -22,19 +22,34 @@ const hamaguchi = byName["濱口 哲大"];
 assert(hamaguchi.get("2027-01-06") === "free", "A has 1/6");
 assert(hamaguchi.get("2027-01-10") === "free", "A has 1/10");
 
+const kubotaEntry = parsed.members.find((m) => m.displayName === "くぼた しょうご")!;
 const kubota = byName["くぼた しょうご"];
 assert(kubota.get("2027-01-06") === "free", "B night range includes 1/6");
 assert(kubota.get("2027-01-08") === "free", "B night range includes 1/8");
+assert(
+  kubotaEntry.dates.find((d) => d.date === "2027-01-06")?.timeNote === "夜から",
+  "B time note 夜から"
+);
 
+const ikedaEntry = parsed.members.find((m) => m.displayName === "池田 沙紀")!;
 const ikeda = byName["池田 沙紀"];
 assert(ikeda.get("2027-01-06") === "free", "C evening range includes 1/6");
 assert(ikeda.has("2027-01-10") === false, "C must not invent 1/10");
 assert(ikeda.get("2027-01-09") === "maybe", "C conditional 1/9 → maybe");
+assert(
+  ikedaEntry.dates.find((d) => d.date === "2027-01-06")?.timeNote === "18時以降",
+  "C time note 18時以降"
+);
 
+const kadowakiEntry = parsed.members.find((m) => m.displayName === "門脇 大")!;
 const kadowaki = byName["門脇 大"];
 assert(kadowaki.has("2027-01-06") === false, "D must not invent 1/6");
 assert(kadowaki.has("2027-01-10") === false, "D must not invent 1/10");
 assert(kadowaki.get("2027-01-07") === "free", "D has 1/7");
 assert(kadowaki.get("2027-01-05") === "free", "D PM 1/5");
+assert(
+  kadowakiEntry.dates.find((d) => d.date === "2027-01-05")?.timeNote === "PM",
+  "D time note PM"
+);
 
 console.log("all date parse tests passed");
