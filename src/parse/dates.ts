@@ -53,7 +53,7 @@ function eachDay(
 
 function hasFirmAvailability(clause: string): boolean {
   // A concrete open window (time-of-day or all-day OK) counts as committed free.
-  return /(?:\d{1,2}\s*[:：]\s*\d{2}\s*以降|\d{1,2}\s*時\s*以降|夜から|夕方から|午後から|PM|ＰＭ|午後|午前|終日|一日).{0,12}(?:空き|空いて|OK|ｏｋ|大丈夫)|(?:空き|空いて|OK|ｏｋ|大丈夫).{0,12}(?:\d{1,2}\s*[:：]\s*\d{2}\s*以降|\d{1,2}\s*時\s*以降|夜から|夕方|午後|PM|終日|一日)/iu.test(
+  return /(?:\d{1,2}\s*[:：]\s*\d{2}\s*以降|\d{1,2}\s*時\s*以降|夜から|夜なら|夜でも|夕方から|午後から|PM|ＰＭ|午後|午前|終日|一日).{0,16}(?:空き|空いて|行け|いける|OK|ｏｋ|大丈夫)|(?:空き|空いて|行け|いける|OK|ｏｋ|大丈夫).{0,16}(?:\d{1,2}\s*[:：]\s*\d{2}\s*以降|\d{1,2}\s*時\s*以降|夜から|夜なら|夜でも|夕方|午後|PM|終日|一日)/iu.test(
     clause
   );
 }
@@ -81,7 +81,7 @@ export function extractTimeNote(clause: string): string | undefined {
     [/終日|一日/u, "終日"],
     [/(\d{1,2})\s*[:：]\s*(\d{2})\s*以降/u, (m) => `${m[1]}:${m[2]}以降`],
     [/(\d{1,2})\s*時\s*以降/u, (m) => `${m[1]}時以降`],
-    [/夜から/u, "夜から"],
+    [/夜から|夜なら|夜でも/u, "夜から"],
     [/夕方から/u, "夕方から"],
     [/午後から/u, "午後から"],
     [/\bPM\b|ＰＭ|午後/iu, "PM"],

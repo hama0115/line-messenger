@@ -14,7 +14,10 @@ import {
   upsertMemberByName,
 } from "../db/supabase";
 import type { LineClient } from "../line/client";
-import { parseImportDeterministic } from "../parse/dates";
+import {
+  parseImportDeterministic,
+  parseMemberAvailabilityText,
+} from "../parse/dates";
 import { parseImportText, parseScheduleIntent } from "../parse/llm";
 import {
   computeCandidates,
@@ -449,29 +452,51 @@ async function handleMonitoredMessage(params: {
     return;
   }
 
-  const year = new Date().getFullYear();
-  const parsed = await parseScheduleIntent(
-    env,
-    text,
-    displayName,
-    targetMonth,
-    year
-  );
+  // Prefer deterministic date/status parsing (same rules as import).
+  // LLM alone often marks "仕事入ったが夜なら行ける" as busy.
+  const det = parseMemberAvailabilityText(displayName, text, new Date());
+  let updates = det.dates;
+  let changeNote: string | undefined;
+  let intent = "schedule_change";
 
-  if (
-    parsed.intent === "irrelevant" ||
-    parsed.intent === "confirm" ||
-    !parsed.updates?.length
-  ) {
-    await logMessage(sb, {
-      groupId,
-      lineGroupId,
-      userId,
-      text,
-      intent: parsed.intent,
-      handled: true,
+  if (updates.length > 0) {
+    const bits = updates.map((u) => {
+      const label =
+        u.status === "busy" ? "不可" : u.status === "maybe" ? "maybe" : "空き";
+      const when = u.timeNote ? `${u.timeNote}なら${label}` : label;
+      const [, mm, dd] = u.date.split("-");
+      return `${Number(mm)}/${Number(dd)}は${when}`;
     });
-    return;
+    changeNote = bits.join("、");
+  } else {
+    const year = new Date().getFullYear();
+    const parsed = await parseScheduleIntent(
+      env,
+      text,
+      displayName,
+      targetMonth,
+      year
+    );
+    intent = parsed.intent;
+
+    if (
+      parsed.intent === "irrelevant" ||
+      parsed.intent === "confirm" ||
+      !parsed.updates?.length
+    ) {
+      await logMessage(sb, {
+        groupId,
+        lineGroupId,
+        userId,
+        text,
+        intent: parsed.intent,
+        handled: true,
+      });
+      return;
+    }
+
+    updates = parsed.updates;
+    changeNote = parsed.note;
   }
 
   let member =
@@ -485,21 +510,15 @@ async function handleMonitoredMessage(params: {
     member = await upsertMemberByName(sb, groupId, member.display_name, userId);
   }
 
-  await upsertAvailabilityEntries(
-    sb,
-    groupId,
-    member.id,
-    parsed.updates,
-    text
-  );
+  await upsertAvailabilityEntries(sb, groupId, member.id, updates, text);
 
   const group = await getGroupByLineId(sb, lineGroupId);
   const proposal = await recomputeAndStore(
     sb,
     groupId,
     group?.target_month ?? targetMonth,
-    parsed.note
-      ? `${displayName}「${text}」→ ${parsed.note}`
+    changeNote
+      ? `${displayName}「${text}」→ ${changeNote}`
       : `${displayName}「${text}」`
   );
 
@@ -508,7 +527,7 @@ async function handleMonitoredMessage(params: {
     lineGroupId,
     userId,
     text,
-    intent: parsed.intent,
+    intent,
     handled: true,
   });
 

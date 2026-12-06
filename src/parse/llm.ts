@@ -173,6 +173,9 @@ Rules:
 - confirm: agreeing with a proposed date without new constraints.
 - irrelevant: unrelated chat.
 - status MUST be exactly one of: free, busy, maybe.
+- Day-level: PM / 夜から / 夜なら / N時以降 means free (not busy), even if they also mention work earlier that day.
+- Example: "1/5は仕事入ったから夜なら行けます" → 1/5 free.
+- Example: "1/5は厳しい" → 1/5 busy.
 - Expand date ranges. Omit year using reference year / target month.
 - Only include dates explicitly mentioned. Never invent extra dates.`,
     text

@@ -1,4 +1,7 @@
-import { parseImportDeterministic } from "./dates";
+import {
+  parseImportDeterministic,
+  parseMemberAvailabilityText,
+} from "./dates";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
@@ -59,5 +62,15 @@ assert(
   kadowakiEntry.dates.find((d) => d.date === "2027-01-05")?.timeNote === "PM",
   "D time note PM"
 );
+
+const eveningUpdate = parseMemberAvailabilityText(
+  "濱口 哲大",
+  "ごめん、1/5は仕事入ったから夜なら行けますわ",
+  today
+);
+assert(eveningUpdate.dates.length === 1, "evening update has 1 date");
+assert(eveningUpdate.dates[0].date === "2027-01-05", "evening update date");
+assert(eveningUpdate.dates[0].status === "free", "evening update is free");
+assert(eveningUpdate.dates[0].timeNote === "夜から", "evening update note");
 
 console.log("all date parse tests passed");
