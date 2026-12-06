@@ -51,12 +51,24 @@ function eachDay(
   return out;
 }
 
+function hasFirmAvailability(clause: string): boolean {
+  // A concrete open window (time-of-day or all-day OK) counts as committed free.
+  return /(?:\d{1,2}\s*[:：]\s*\d{2}\s*以降|\d{1,2}\s*時\s*以降|夜から|夕方から|午後から|PM|ＰＭ|午後|午前|終日|一日).{0,12}(?:空き|空いて|OK|ｏｋ|大丈夫)|(?:空き|空いて|OK|ｏｋ|大丈夫).{0,12}(?:\d{1,2}\s*[:：]\s*\d{2}\s*以降|\d{1,2}\s*時\s*以降|夜から|夕方|午後|PM|終日|一日)/iu.test(
+    clause
+  );
+}
+
 function classifyClause(clause: string): AvailabilityStatus {
   const t = clause.trim();
   if (/厳し|無理|ダメ|だめ|不可|NG|ng|行けな/.test(t)) return "busy";
-  if (/かも|たぶん|多分|微妙|仕事なければ|できれば|おそらく|未定/.test(t)) {
-    return "maybe";
-  }
+
+  // Soft uncertainty only (no firm window) → maybe
+  if (/かも|たぶん|多分|微妙|できれば|おそらく|未定/.test(t)) return "maybe";
+
+  // "仕事なければ終日" alongside a firm evening window is still free that day;
+  // the condition upgrades earlier availability and is kept in the time note.
+  if (/仕事なければ/.test(t) && !hasFirmAvailability(t)) return "maybe";
+
   return "free";
 }
 

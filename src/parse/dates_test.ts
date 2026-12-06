@@ -35,7 +35,15 @@ const ikedaEntry = parsed.members.find((m) => m.displayName === "池田 沙紀")
 const ikeda = byName["池田 沙紀"];
 assert(ikeda.get("2027-01-06") === "free", "C evening range includes 1/6");
 assert(ikeda.has("2027-01-10") === false, "C must not invent 1/10");
-assert(ikeda.get("2027-01-09") === "maybe", "C conditional 1/9 → maybe");
+assert(
+  ikeda.get("2027-01-09") === "free",
+  "C 1/9 firm 17:30 window → free (not maybe)"
+);
+assert(
+  ikedaEntry.dates.find((d) => d.date === "2027-01-09")?.timeNote ===
+    "仕事なければ・終日・17:30以降",
+  "C 1/9 time note order"
+);
 assert(
   ikedaEntry.dates.find((d) => d.date === "2027-01-06")?.timeNote === "18時以降",
   "C time note 18時以降"
