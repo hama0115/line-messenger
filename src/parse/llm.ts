@@ -112,7 +112,7 @@ Return JSON only with this shape:
   "members": [
     {
       "displayName": "string",
-      "dates": [{"date":"YYYY-MM-DD","status":"free"|"busy"|"maybe"}],
+      "dates": [{"date":"YYYY-MM-DD","status":"free"|"busy"|"maybe","note":"optional time detail"}],
       "note": "optional string"
     }
   ],
@@ -121,14 +121,25 @@ Return JSON only with this shape:
 
 Rules:
 - Today is ${today}. Default year for omitted years is ${referenceYear}.
-- If a month/day without year would fall in the past relative to today, use the next year.
-- Expand ranges like 4/10-12 or 1/4~1/10 into each day.
-- status MUST be exactly one of: free, busy, maybe (never OK / PM / times).
-- Day-level only: if someone is free for part of a day (PM / 夜から / 18時以降など), mark that date as "free" and put the time detail in note.
-- If they say they are busy / NG / 厳しい / 無理 for a day, mark as busy.
-- If uncertain (かも / たぶん / 微妙), mark as maybe.
+- If a month/day without year would fall in the past relative to today, use the next calendar year (e.g. today in December → January means next year).
+- Expand ranges like 4/10-12 or 1/5~1/8 into each day.
+- status MUST be exactly one of: free, busy, maybe.
+
+Day-level availability (IMPORTANT):
+- This app matches by DATE only, not by clock time.
+- Any positive availability that day — including 終日 / 一日 / OK / 空いてる / PM / 午後 / 夜から / 夕方から / N時以降 / 17:30以降 — is status "free".
+- Put the time detail in that date's note (e.g. "夜から", "18時以降"). Do NOT use maybe just because it is evening-only.
+- Use maybe ONLY for uncertainty (かも / たぶん / 微妙 / 仕事なければ / できれば).
+- Use busy ONLY when they explicitly say they cannot (不可 / NG / 厳しい / 無理 / ダメ).
+- NEVER invent dates. NEVER fill unmentioned days as free or busy. Omit unmentioned days (the app treats omission as unavailable).
+
+Examples:
+- "1/5~1/8は夜からOK" → 1/5,1/6,1/7,1/8 all free (note: 夜から)
+- "1/4はPM空いてる" → 1/4 free (note: PM)
+- "1/9は17:30以降" → 1/9 free (note: 17:30以降)
+- "仕事なければ終日" → free or maybe with note 仕事なければ (prefer maybe if conditional)
 - Prefer targetMonth as the month most dates fall into.
-- Keep displayName exactly as written in the source text (including initials like A/B/C).`,
+- Keep displayName exactly as written in the source text.`,
     text
   )) as ImportParseResult;
 
@@ -163,7 +174,7 @@ Rules:
 - irrelevant: unrelated chat.
 - status MUST be exactly one of: free, busy, maybe.
 - Expand date ranges. Omit year using reference year / target month.
-- Only include dates mentioned or clearly implied.`,
+- Only include dates explicitly mentioned. Never invent extra dates.`,
     text
   )) as IntentParseResult;
 

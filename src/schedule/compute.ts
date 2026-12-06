@@ -11,7 +11,7 @@ export function computeCandidates(
   members: MemberRow[],
   availability: AvailabilityRow[],
   targetMonth: string | null,
-  limit = 5
+  limit = 14
 ): CandidateDate[] {
   if (members.length === 0) return [];
 
@@ -32,17 +32,14 @@ export function computeCandidates(
 
   const candidates: CandidateDate[] = [];
 
+  // People usually list only days they can attend. Unmentioned dates = busy.
   for (const [date, memberMap] of byDate) {
-    // Only consider dates where every known member has an entry
-    if (memberMap.size < members.length) continue;
-
     const freeNames: string[] = [];
     const maybeNames: string[] = [];
     const busyNames: string[] = [];
 
     for (const member of members) {
-      const status = memberMap.get(member.id);
-      if (!status) continue;
+      const status = memberMap.get(member.id) ?? "busy";
       if (status === "free") freeNames.push(member.display_name);
       else if (status === "maybe") maybeNames.push(member.display_name);
       else busyNames.push(member.display_name);

@@ -1,0 +1,183 @@
+import type { AvailabilityStatus, ParsedAvailabilityEntry } from "../types";
+
+/** 1/4~1/10 or 1/5〜8 */
+const RANGE_RE =
+  /(\d{1,2})\s*[/／月]\s*(\d{1,2})\s*[日]?\s*[~〜～\-–—ー]\s*(\d{1,2})\s*(?:[/／月]\s*(\d{1,2})\s*[日]?)?/g;
+const SINGLE_RE = /(\d{1,2})\s*[/／月]\s*(\d{1,2})\s*[日]?/g;
+
+function pad(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+function resolveYear(month: number, day: number, today: Date): number {
+  const y = today.getFullYear();
+  const candidate = Date.UTC(y, month - 1, day);
+  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  if (candidate < todayUtc) return y + 1;
+  return y;
+}
+
+function toIso(year: number, month: number, day: number): string | null {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== month - 1 ||
+    dt.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return `${year}-${pad(month)}-${pad(day)}`;
+}
+
+function eachDay(
+  y1: number,
+  m1: number,
+  d1: number,
+  y2: number,
+  m2: number,
+  d2: number
+): string[] {
+  const start = Date.UTC(y1, m1 - 1, d1);
+  const end = Date.UTC(y2, m2 - 1, d2);
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return [];
+  const out: string[] = [];
+  for (let t = start; t <= end; t += 86400000) {
+    const dt = new Date(t);
+    out.push(
+      `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`
+    );
+  }
+  return out;
+}
+
+function classifyClause(clause: string): AvailabilityStatus {
+  const t = clause.trim();
+  if (/厳し|無理|ダメ|だめ|不可|NG|ng|行けな/.test(t)) return "busy";
+  if (/かも|たぶん|多分|微妙|仕事なければ|できれば|おそらく|未定/.test(t)) {
+    return "maybe";
+  }
+  return "free";
+}
+
+type Span = { start: number; end: number; dates: string[] };
+
+function extractSpans(text: string, today: Date): Span[] {
+  const spans: Span[] = [];
+  const occupied: Array<[number, number]> = [];
+
+  const overlaps = (start: number, end: number) =>
+    occupied.some(([s, e]) => !(end <= s || start >= e));
+
+  for (const m of text.matchAll(RANGE_RE)) {
+    const month1 = Number(m[1]);
+    const day1 = Number(m[2]);
+    let month2: number;
+    let day2: number;
+    if (m[4] != null && m[4] !== "") {
+      month2 = Number(m[3]);
+      day2 = Number(m[4]);
+    } else {
+      // 1/5~8 → same month, days 5..8
+      month2 = month1;
+      day2 = Number(m[3]);
+    }
+
+    const y1 = resolveYear(month1, day1, today);
+    let y2 = resolveYear(month2, day2, today);
+    if (
+      Date.UTC(y2, month2 - 1, day2) < Date.UTC(y1, month1 - 1, day1)
+    ) {
+      y2 = y1;
+    }
+    const dates = eachDay(y1, month1, day1, y2, month2, day2);
+    const start = m.index ?? 0;
+    const end = start + m[0].length;
+    if (dates.length === 0 || overlaps(start, end)) continue;
+    occupied.push([start, end]);
+    spans.push({ start, end, dates });
+  }
+
+  for (const m of text.matchAll(SINGLE_RE)) {
+    const start = m.index ?? 0;
+    const end = start + m[0].length;
+    if (overlaps(start, end)) continue;
+    const month = Number(m[1]);
+    const day = Number(m[2]);
+    const year = resolveYear(month, day, today);
+    const iso = toIso(year, month, day);
+    if (!iso) continue;
+    occupied.push([start, end]);
+    spans.push({ start, end, dates: [iso] });
+  }
+
+  return spans.sort((a, b) => a.start - b.start);
+}
+
+export function parseMemberAvailabilityText(
+  displayName: string,
+  body: string,
+  today = new Date()
+): ParsedAvailabilityEntry {
+  const spans = extractSpans(body, today);
+  const byDate = new Map<string, AvailabilityStatus>();
+
+  for (let i = 0; i < spans.length; i++) {
+    const span = spans[i];
+    const nextStart = i + 1 < spans.length ? spans[i + 1].start : body.length;
+    const clause = body.slice(span.start, nextStart);
+    const status = classifyClause(clause);
+    const rank = { busy: 3, maybe: 2, free: 1 } as const;
+    for (const date of span.dates) {
+      const prev = byDate.get(date);
+      if (!prev || rank[status] >= rank[prev]) {
+        byDate.set(date, status);
+      }
+    }
+  }
+
+  return {
+    displayName,
+    dates: [...byDate.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, status]) => ({ date, status })),
+    note: body.slice(0, 80),
+  };
+}
+
+export function splitMemberBlocks(
+  text: string
+): Array<{ name: string; body: string }> {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const blocks: Array<{ name: string; body: string }> = [];
+  for (const line of lines) {
+    const m = line.match(/^(.+?)[：:]\s*(.+)$/);
+    if (!m) continue;
+    const name = m[1].trim();
+    const body = m[2].trim();
+    if (!name || !body) continue;
+    if (/^(取り込み|インポート|import)$/i.test(name)) continue;
+    blocks.push({ name, body });
+  }
+  return blocks;
+}
+
+export function parseImportDeterministic(
+  text: string,
+  today = new Date()
+): { targetMonth: string | null; members: ParsedAvailabilityEntry[] } {
+  const blocks = splitMemberBlocks(text);
+  const members = blocks
+    .map((b) => parseMemberAvailabilityText(b.name, b.body, today))
+    .filter((m) => m.dates.length > 0);
+
+  const allDates = members.flatMap((m) => m.dates.map((d) => d.date)).sort();
+  const targetMonth =
+    allDates.length > 0 ? allDates[Math.floor(allDates.length / 2)].slice(0, 7) : null;
+
+  return { targetMonth, members };
+}

@@ -94,6 +94,21 @@ assert(candidates[0].tier === "all_free", "expected all_free");
 assert(candidates[1].date === "2026-04-20", "with_maybe second");
 assert(candidates[1].tier === "with_maybe", "expected with_maybe");
 
+// Unmentioned member on a date = busy (不可)
+const partialAvailability: AvailabilityRow[] = [
+  {
+    id: "p1",
+    group_id: "g1",
+    member_id: "m1",
+    date: "2026-04-15",
+    status: "free",
+    raw_text: null,
+    updated_at: "",
+  },
+];
+const partial = computeCandidates(members, partialAvailability, "2026-04", 5);
+assert(partial.length === 0, "unmentioned date should be treated as busy");
+
 const summary = formatProposalSummary(candidates, 1, "花子が変更");
 assert(summary.includes("第1版"), "version in summary");
 assert(summary.includes("全員空き"), "all free label");

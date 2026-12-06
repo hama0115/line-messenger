@@ -7,7 +7,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
-    "test": "npx tsx src/schedule/compute_test.ts",
+    "test": "npx tsx src/schedule/compute_test.ts && npx tsx src/parse/dates_test.ts",
     "cf-typegen": "wrangler types"
   },
   "dependencies": {

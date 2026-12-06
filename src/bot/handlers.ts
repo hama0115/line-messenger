@@ -14,6 +14,7 @@ import {
   upsertMemberByName,
 } from "../db/supabase";
 import type { LineClient } from "../line/client";
+import { parseImportDeterministic } from "../parse/dates";
 import { parseImportText, parseScheduleIntent } from "../parse/llm";
 import {
   computeCandidates,
@@ -237,9 +238,13 @@ async function handleImport(params: {
   ]);
 
   try {
-    const year = new Date().getFullYear();
-    const today = new Date().toISOString().slice(0, 10);
-    const parsed = await parseImportText(env, body, year, today);
+    // Prefer deterministic parsing so LLM cannot invent unmentioned dates.
+    let parsed = parseImportDeterministic(body, new Date());
+    if (!parsed.members.length) {
+      const year = new Date().getFullYear();
+      const today = new Date().toISOString().slice(0, 10);
+      parsed = await parseImportText(env, body, year, today);
+    }
 
     if (!parsed.members?.length) {
       await logMessage(sb, {
@@ -520,7 +525,7 @@ async function recomputeAndStore(
 ) {
   const members = await listMembers(sb, groupId);
   const availability = await listAvailability(sb, groupId);
-  const candidates = computeCandidates(members, availability, targetMonth, 5);
+  const candidates = computeCandidates(members, availability, targetMonth, 14);
   const latest = await getLatestProposal(sb, groupId);
   const version = (latest?.version ?? 0) + 1;
   const summary = formatProposalSummary(candidates, version, changeNote);
