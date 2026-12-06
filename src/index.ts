@@ -41,8 +41,10 @@ app.post("/webhook", async (c) => {
 
   const line = new LineClient(c.env.LINE_CHANNEL_ACCESS_TOKEN);
 
-  // Await processing so replyToken remains valid (~30s window)
-  await processEvents(c.env, line, payload.events ?? []);
+  // Return 200 immediately. If we await OpenAI inside the webhook request,
+  // LINE may disconnect and the Worker can be cancelled mid-import.
+  // Import/monitor handlers ack quickly via replyToken, then push results.
+  c.executionCtx.waitUntil(processEvents(c.env, line, payload.events ?? []));
 
   return c.json({ ok: true });
 });

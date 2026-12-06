@@ -228,58 +228,96 @@ async function handleImport(params: {
     return;
   }
 
-  const year = new Date().getFullYear();
-  const parsed = await parseImportText(env, body, year);
+  // Ack first: OpenAI parsing can exceed LINE replyToken lifetime (~30s).
+  await line.reply(replyToken, [
+    {
+      type: "text",
+      text: "取り込みを開始しました。解析が終わるまで少し待ってください…",
+    },
+  ]);
 
-  if (!parsed.members?.length) {
+  try {
+    const year = new Date().getFullYear();
+    const today = new Date().toISOString().slice(0, 10);
+    const parsed = await parseImportText(env, body, year, today);
+
+    if (!parsed.members?.length) {
+      await logMessage(sb, {
+        groupId,
+        lineGroupId,
+        userId,
+        text: originalText,
+        intent: "command_import",
+        handled: false,
+      });
+      await line.push(lineGroupId, [
+        {
+          type: "text",
+          text: "空き情報を読み取れませんでした。名前と日付が分かる形で貼り付けてください。",
+        },
+      ]);
+      return;
+    }
+
+    await upsertGroup(sb, lineGroupId, undefined, parsed.targetMonth ?? null);
+
+    for (const member of parsed.members) {
+      const row = await upsertMemberByName(sb, groupId, member.displayName);
+      await replaceMemberAvailability(
+        sb,
+        groupId,
+        row.id,
+        member.dates ?? [],
+        member.note ?? body
+      );
+    }
+
+    const proposal = await recomputeAndStore(sb, groupId, parsed.targetMonth);
     await logMessage(sb, {
       groupId,
       lineGroupId,
       userId,
       text: originalText,
       intent: "command_import",
-      handled: false,
+      handled: true,
     });
-    await line.reply(replyToken, [
+
+    await line.push(lineGroupId, [
       {
         type: "text",
-        text: "空き情報を読み取れませんでした。名前と日付が分かる形で貼り付けてください。",
+        text:
+          `${parsed.members.length}人分の空きを取り込みました。\n\n` +
+          proposal.summary_text,
       },
     ]);
-    return;
+  } catch (err) {
+    console.error("handleImport failed", err);
+    const detail = err instanceof Error ? err.message.slice(0, 180) : String(err);
+    try {
+      await line.push(lineGroupId, [
+        {
+          type: "text",
+          text:
+            "取り込み中にエラーが起きました。内容を短くして再送してみてください。\n" +
+            `（詳細: ${detail}）`,
+        },
+      ]);
+    } catch (pushErr) {
+      console.error("import error push failed", pushErr);
+    }
+    try {
+      await logMessage(sb, {
+        groupId,
+        lineGroupId,
+        userId,
+        text: originalText,
+        intent: "command_import",
+        handled: false,
+      });
+    } catch (logErr) {
+      console.error("import error log failed", logErr);
+    }
   }
-
-  await upsertGroup(sb, lineGroupId, undefined, parsed.targetMonth ?? null);
-
-  for (const member of parsed.members) {
-    const row = await upsertMemberByName(sb, groupId, member.displayName);
-    await replaceMemberAvailability(
-      sb,
-      groupId,
-      row.id,
-      member.dates ?? [],
-      member.note ?? body
-    );
-  }
-
-  const proposal = await recomputeAndStore(sb, groupId, parsed.targetMonth);
-  await logMessage(sb, {
-    groupId,
-    lineGroupId,
-    userId,
-    text: originalText,
-    intent: "command_import",
-    handled: true,
-  });
-
-  await line.reply(replyToken, [
-    {
-      type: "text",
-      text:
-        `${parsed.members.length}人分の空きを取り込みました。\n\n` +
-        proposal.summary_text,
-    },
-  ]);
 }
 
 async function handleCandidates(params: {
