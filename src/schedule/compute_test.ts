@@ -106,6 +106,10 @@ assert(candidates[1].tier === "with_maybe", "expected with_maybe");
 
 const summaryWithNotes = formatProposalSummary(candidates, 1);
 assert(summaryWithNotes.includes("夜から"), "summary shows time note");
+assert(
+  summaryWithNotes.includes("全員空き（時間指定あり）"),
+  "label mentions time constraint"
+);
 
 // Unmentioned member on a date = busy (不可)
 const partialAvailability: AvailabilityRow[] = [

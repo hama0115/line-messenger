@@ -63,8 +63,10 @@ function classifyClause(clause: string): AvailabilityStatus {
 /** Extract a short time constraint label; omit plain all-day availability. */
 export function extractTimeNote(clause: string): string | undefined {
   const t = clause.trim();
+  // Order: condition → all-day → concrete clock/part-of-day
   const patterns: Array<[RegExp, string | ((m: RegExpMatchArray) => string)]> = [
     [/仕事なければ/u, "仕事なければ"],
+    [/終日|一日/u, "終日"],
     [/(\d{1,2})\s*[:：]\s*(\d{2})\s*以降/u, (m) => `${m[1]}:${m[2]}以降`],
     [/(\d{1,2})\s*時\s*以降/u, (m) => `${m[1]}時以降`],
     [/夜から/u, "夜から"],
@@ -72,7 +74,6 @@ export function extractTimeNote(clause: string): string | undefined {
     [/午後から/u, "午後から"],
     [/\bPM\b|ＰＭ|午後/iu, "PM"],
     [/朝から|午前/u, "午前"],
-    [/終日|一日/u, "終日"],
   ];
 
   const notes: string[] = [];

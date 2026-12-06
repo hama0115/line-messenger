@@ -172,23 +172,12 @@ export async function replaceMemberAvailability(
     date: e.date,
     status: e.status,
     time_note: e.timeNote ?? null,
-    // Fallback storage if time_note column is not migrated yet
-    raw_text: e.timeNote ?? rawText ?? null,
+    raw_text: rawText ?? null,
     updated_at: new Date().toISOString(),
   }));
 
-  const inserted = await sb.from("availability").insert(rows);
-  if (inserted.error && /time_note/i.test(inserted.error.message)) {
-    const fallback = rows.map(({ time_note: _t, ...rest }) => rest);
-    const retry = await sb.from("availability").insert(fallback);
-    if (retry.error) {
-      throw new Error(`replaceMemberAvailability insert: ${retry.error.message}`);
-    }
-    return;
-  }
-  if (inserted.error) {
-    throw new Error(`replaceMemberAvailability insert: ${inserted.error.message}`);
-  }
+  const { error } = await sb.from("availability").insert(rows);
+  if (error) throw new Error(`replaceMemberAvailability insert: ${error.message}`);
 }
 
 export async function upsertAvailabilityEntries(
@@ -210,26 +199,14 @@ export async function upsertAvailabilityEntries(
     date: e.date,
     status: e.status,
     time_note: e.timeNote ?? null,
-    raw_text: e.timeNote ?? rawText ?? null,
+    raw_text: rawText ?? null,
     updated_at: new Date().toISOString(),
   }));
 
-  const upserted = await sb.from("availability").upsert(rows, {
+  const { error } = await sb.from("availability").upsert(rows, {
     onConflict: "group_id,member_id,date",
   });
-  if (upserted.error && /time_note/i.test(upserted.error.message)) {
-    const fallback = rows.map(({ time_note: _t, ...rest }) => rest);
-    const retry = await sb.from("availability").upsert(fallback, {
-      onConflict: "group_id,member_id,date",
-    });
-    if (retry.error) {
-      throw new Error(`upsertAvailabilityEntries: ${retry.error.message}`);
-    }
-    return;
-  }
-  if (upserted.error) {
-    throw new Error(`upsertAvailabilityEntries: ${upserted.error.message}`);
-  }
+  if (error) throw new Error(`upsertAvailabilityEntries: ${error.message}`);
 }
 
 export async function listAvailability(
@@ -242,11 +219,7 @@ export async function listAvailability(
     .eq("group_id", groupId);
 
   if (error) throw new Error(`listAvailability: ${error.message}`);
-  return ((data ?? []) as AvailabilityRow[]).map((row) => ({
-    ...row,
-    // Prefer dedicated column; fall back to raw_text used as time note storage
-    time_note: row.time_note ?? row.raw_text ?? null,
-  }));
+  return (data ?? []) as AvailabilityRow[];
 }
 
 export async function getLatestProposal(

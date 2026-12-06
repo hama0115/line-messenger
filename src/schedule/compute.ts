@@ -113,13 +113,19 @@ export function formatProposalSummary(
     lines.push("・現時点で全員が合う日付は見つかりませんでした。");
   } else {
     for (const c of candidates) {
+      const hasTimeNotes = (c.timeNotes ?? []).length > 0;
       if (c.tier === "all_free") {
-        lines.push(`・${formatDateJa(c.date)} — 全員空き`);
+        lines.push(
+          hasTimeNotes
+            ? `・${formatDateJa(c.date)} — 全員空き（時間指定あり）`
+            : `・${formatDateJa(c.date)} — 全員空き`
+        );
       } else {
         const free = c.freeNames.join("・") || "なし";
         const maybe = c.maybeNames.join("・") || "なし";
+        const suffix = hasTimeNotes ? "（時間指定あり）" : "";
         lines.push(
-          `・${formatDateJa(c.date)} — ${free} 空き / ${maybe} maybe`
+          `・${formatDateJa(c.date)} — ${free} 空き / ${maybe} maybe${suffix}`
         );
       }
       const notes = formatTimeNotes(c.timeNotes ?? []);
