@@ -1,0 +1,24 @@
+{
+  "name": "line-messenger",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "npx tsx src/schedule/compute_test.ts",
+    "cf-typegen": "wrangler types"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.1",
+    "hono": "^4.7.2",
+    "openai": "^4.86.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.8.2",
+    "wrangler": "^4.1.0"
+  }
+}
