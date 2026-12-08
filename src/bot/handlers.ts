@@ -131,6 +131,7 @@ export async function handleTextMessage(
         groupId: group.id,
         lineGroupId,
         userId,
+        displayName,
         body: command.body,
         originalText: text,
       });
@@ -160,6 +161,20 @@ export async function handleTextMessage(
         userId,
         text,
         targetMonth: group.target_month,
+      });
+      return;
+    }
+
+    if (command.type === "confirm") {
+      await handleConfirm({
+        sb,
+        line,
+        replyToken: event.replyToken,
+        groupId: group.id,
+        lineGroupId,
+        userId,
+        displayName,
+        text,
       });
       return;
     }
@@ -212,6 +227,7 @@ async function handleImport(params: {
   groupId: string;
   lineGroupId: string;
   userId: string | null;
+  displayName: string;
   body: string;
   originalText: string;
 }): Promise<void> {
@@ -223,6 +239,7 @@ async function handleImport(params: {
     groupId,
     lineGroupId,
     userId,
+    displayName,
     body,
     originalText,
   } = params;
@@ -256,7 +273,7 @@ async function handleImport(params: {
 
   try {
     // Prefer deterministic parsing so LLM cannot invent unmentioned dates.
-    let parsed = parseImportDeterministic(body, new Date());
+    let parsed = parseImportDeterministic(body, new Date(), displayName);
     if (!parsed.members.length) {
       const year = new Date().getFullYear();
       const today = new Date().toISOString().slice(0, 10);
@@ -425,6 +442,77 @@ async function handleStatus(params: {
     {
       type: "text",
       text: formatStatus(members, availability, targetMonth),
+    },
+  ]);
+}
+
+async function handleConfirm(params: {
+  sb: SupabaseClient;
+  line: LineClient;
+  replyToken: string;
+  groupId: string;
+  lineGroupId: string;
+  userId: string | null;
+  displayName: string;
+  text: string;
+}): Promise<void> {
+  const {
+    sb,
+    line,
+    replyToken,
+    groupId,
+    lineGroupId,
+    userId,
+    displayName,
+    text,
+  } = params;
+
+  const latest = await getLatestProposal(sb, groupId);
+
+  await logMessage(sb, {
+    groupId,
+    lineGroupId,
+    userId,
+    text,
+    intent: "command_confirm",
+    handled: true,
+  });
+
+  if (!latest) {
+    await line.reply(replyToken, [
+      {
+        type: "text",
+        text:
+          "まだ候補日がありません。「取り込み」で空き情報を貼り付けてから確定してください。",
+      },
+    ]);
+    return;
+  }
+
+  const candidates = Array.isArray(latest.candidate_dates)
+    ? latest.candidate_dates
+    : [];
+
+  if (candidates.length === 0) {
+    await line.reply(replyToken, [
+      {
+        type: "text",
+        text:
+          `${displayName}さん、いったん確定ですね。\n` +
+          "ただ、いま全員が合う候補日はまだありません。\n" +
+          "空きを追加・修正してから、もう一度「いったん確定」してください。",
+      },
+    ]);
+    return;
+  }
+
+  await line.reply(replyToken, [
+    {
+      type: "text",
+      text:
+        `${displayName}さん、いったんこの候補で進めましょう。\n\n` +
+        latest.summary_text +
+        "\n\n変更があれば通常メッセージか「取り込み」で知らせてください。",
     },
   ]);
 }

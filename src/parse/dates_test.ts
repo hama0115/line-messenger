@@ -1,4 +1,5 @@
 import {
+  extractTimeNote,
   parseImportDeterministic,
   parseMemberAvailabilityText,
 } from "./dates";
@@ -87,5 +88,43 @@ assert(
   withPlaceholder.members.some((m) => m.displayName === "北岡駿佑"),
   "real names still parsed"
 );
+
+assert(
+  extractTimeNote("12/10 16:00からOK") === "16:00から",
+  "16:00から time note"
+);
+assert(
+  extractTimeNote("12/10 午後から空き") === "午後から",
+  "午後から without redundant PM"
+);
+
+const multiline = parseImportDeterministic(
+  `喜多柊人
+12/10 午後から空き
+12/12 微妙 予約入る可能性あり
+12/17 空き`,
+  today
+);
+assert(multiline.members.length === 1, "multiline one member");
+assert(multiline.members[0].displayName === "喜多柊人", "multiline name");
+const m10 = multiline.members[0].dates.find((d) => d.date === "2026-12-10");
+assert(m10?.status === "free", "multiline 12/10 free");
+assert(m10?.timeNote === "午後から", "multiline 12/10 note");
+const m12 = multiline.members[0].dates.find((d) => d.date === "2026-12-12");
+assert(m12?.status === "maybe", "multiline 12/12 maybe");
+
+const nameless = parseImportDeterministic(
+  `12/8 夕方からOK
+12/10 16:00からOK
+12/15 OK`,
+  today,
+  "濱口 哲大"
+);
+assert(nameless.members.length === 1, "nameless falls back to sender");
+assert(nameless.members[0].displayName === "濱口 哲大", "nameless sender name");
+const n8 = nameless.members[0].dates.find((d) => d.date === "2026-12-08");
+assert(n8?.timeNote === "夕方から", "nameless evening note");
+const n10 = nameless.members[0].dates.find((d) => d.date === "2026-12-10");
+assert(n10?.timeNote === "16:00から", "nameless clock note");
 
 console.log("all date parse tests passed");

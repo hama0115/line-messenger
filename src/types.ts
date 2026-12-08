@@ -8,6 +8,7 @@ export type MessageIntent =
   | "command_import"
   | "command_candidates"
   | "command_status"
+  | "command_confirm"
   | "command_reset";
 
 export interface LineWebhookBody {

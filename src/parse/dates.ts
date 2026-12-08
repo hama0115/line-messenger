@@ -53,7 +53,7 @@ function eachDay(
 
 function hasFirmAvailability(clause: string): boolean {
   // A concrete open window (time-of-day or all-day OK) counts as committed free.
-  return /(?:\d{1,2}\s*[:：]\s*\d{2}\s*以降|\d{1,2}\s*時\s*以降|夜から|夜なら|夜でも|夕方から|午後から|PM|ＰＭ|午後|午前|終日|一日).{0,16}(?:空き|空いて|行け|いける|OK|ｏｋ|大丈夫)|(?:空き|空いて|行け|いける|OK|ｏｋ|大丈夫).{0,16}(?:\d{1,2}\s*[:：]\s*\d{2}\s*以降|\d{1,2}\s*時\s*以降|夜から|夜なら|夜でも|夕方|午後|PM|終日|一日)/iu.test(
+  return /(?:\d{1,2}\s*[:：]\s*\d{2}\s*(?:以降|から)|\d{1,2}\s*時\s*(?:以降|から)|夜から|夜なら|夜でも|夕方から|午後から|PM|ＰＭ|午後|午前|終日|一日).{0,16}(?:空き|空いて|行け|いける|OK|ｏｋ|大丈夫)|(?:空き|空いて|行け|いける|OK|ｏｋ|大丈夫).{0,16}(?:\d{1,2}\s*[:：]\s*\d{2}\s*(?:以降|から)|\d{1,2}\s*時\s*(?:以降|から)|夜から|夜なら|夜でも|夕方|午後|PM|終日|一日)/iu.test(
     clause
   );
 }
@@ -75,16 +75,19 @@ function classifyClause(clause: string): AvailabilityStatus {
 /** Extract a short time constraint label; omit plain all-day availability. */
 export function extractTimeNote(clause: string): string | undefined {
   const t = clause.trim();
-  // Order: condition → all-day → concrete clock/part-of-day
+  // Order: condition → all-day → concrete clock/part-of-day (specific before broad)
   const patterns: Array<[RegExp, string | ((m: RegExpMatchArray) => string)]> = [
     [/仕事なければ/u, "仕事なければ"],
     [/終日|一日/u, "終日"],
     [/(\d{1,2})\s*[:：]\s*(\d{2})\s*以降/u, (m) => `${m[1]}:${m[2]}以降`],
+    [/(\d{1,2})\s*[:：]\s*(\d{2})\s*から/u, (m) => `${m[1]}:${m[2]}から`],
     [/(\d{1,2})\s*時\s*以降/u, (m) => `${m[1]}時以降`],
+    [/(\d{1,2})\s*時\s*から/u, (m) => `${m[1]}時から`],
     [/夜から|夜なら|夜でも/u, "夜から"],
     [/夕方から/u, "夕方から"],
     [/午後から/u, "午後から"],
-    [/\bPM\b|ＰＭ|午後/iu, "PM"],
+    [/\bPM\b|ＰＭ/iu, "PM"],
+    [/午後/u, "PM"],
     [/朝から|午前/u, "午前"],
   ];
 
@@ -94,6 +97,12 @@ export function extractTimeNote(clause: string): string | undefined {
     if (!m) continue;
     const note = typeof label === "function" ? label(m) : label;
     if (!notes.includes(note)) notes.push(note);
+  }
+
+  // Prefer 「午後から」 over broad 「PM」
+  if (notes.includes("午後から")) {
+    const i = notes.indexOf("PM");
+    if (i >= 0) notes.splice(i, 1);
   }
 
   // Skip annotation when only all-day with no partial/conditional constraint
@@ -192,6 +201,22 @@ export function parseMemberAvailabilityText(
   };
 }
 
+function isPlaceholderName(name: string): boolean {
+  return /^(string|number|boolean|null|undefined|name|displayName|取り込み|インポート|import)$/i.test(
+    name
+  );
+}
+
+function looksLikeDateLine(line: string): boolean {
+  return /(\d{1,2})\s*[/／月]\s*(\d{1,2})/.test(line);
+}
+
+/**
+ * Split import text into per-member bodies.
+ * Supports:
+ * - classic: `名前: 1/4 OK, 1/5は夜から`
+ * - multiline: `名前` then date lines until the next name
+ */
 export function splitMemberBlocks(
   text: string
 ): Array<{ name: string; body: string }> {
@@ -201,27 +226,65 @@ export function splitMemberBlocks(
     .filter(Boolean);
 
   const blocks: Array<{ name: string; body: string }> = [];
+
+  // Pass 1: classic "名前: 本文" lines
   for (const line of lines) {
     const m = line.match(/^(.+?)[：:]\s*(.+)$/);
     if (!m) continue;
     const name = m[1].trim();
     const body = m[2].trim();
     if (!name || !body) continue;
-    if (/^(取り込み|インポート|import)$/i.test(name)) continue;
-    // Skip schema placeholders / type names the LLM sometimes echoes.
-    if (/^(string|number|boolean|null|undefined|name|displayName)$/i.test(name)) {
-      continue;
-    }
+    if (isPlaceholderName(name)) continue;
+    // Avoid treating "12/10 16:00からOK" as name=12/10 16, body=00からOK
+    if (looksLikeDateLine(name)) continue;
     blocks.push({ name, body });
   }
+  if (blocks.length > 0) return blocks;
+
+  // Pass 2: multiline "名前\n日付行…"
+  let currentName: string | null = null;
+  let currentLines: string[] = [];
+  const flush = () => {
+    if (!currentName || currentLines.length === 0) {
+      currentLines = [];
+      return;
+    }
+    blocks.push({ name: currentName, body: currentLines.join("、") });
+    currentLines = [];
+  };
+
+  for (const line of lines) {
+    if (looksLikeDateLine(line)) {
+      if (!currentName) continue;
+      currentLines.push(line);
+      continue;
+    }
+    // Name-only line starts a new member block
+    if (isPlaceholderName(line) || line.length > 40) continue;
+    flush();
+    currentName = line;
+  }
+  flush();
+
   return blocks;
 }
 
 export function parseImportDeterministic(
   text: string,
-  today = new Date()
+  today = new Date(),
+  fallbackDisplayName?: string | null
 ): { targetMonth: string | null; members: ParsedAvailabilityEntry[] } {
-  const blocks = splitMemberBlocks(text);
+  let blocks = splitMemberBlocks(text);
+
+  // Nameless date list → attribute to the sender
+  if (
+    blocks.length === 0 &&
+    fallbackDisplayName &&
+    looksLikeDateLine(text)
+  ) {
+    blocks = [{ name: fallbackDisplayName, body: text }];
+  }
+
   const members = blocks
     .map((b) => parseMemberAvailabilityText(b.name, b.body, today))
     .filter((m) => m.dates.length > 0);
