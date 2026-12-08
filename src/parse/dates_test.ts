@@ -73,4 +73,19 @@ assert(eveningUpdate.dates[0].date === "2027-01-05", "evening update date");
 assert(eveningUpdate.dates[0].status === "free", "evening update is free");
 assert(eveningUpdate.dates[0].timeNote === "夜から", "evening update note");
 
+const withPlaceholder = parseImportDeterministic(
+  `string: 12/8 は空き、12/10 は空き
+北岡駿佑: 12/1は空き
+喜多柊人: 12/10は空き`,
+  today
+);
+assert(
+  withPlaceholder.members.every((m) => m.displayName !== "string"),
+  "placeholder name string must be ignored"
+);
+assert(
+  withPlaceholder.members.some((m) => m.displayName === "北岡駿佑"),
+  "real names still parsed"
+);
+
 console.log("all date parse tests passed");

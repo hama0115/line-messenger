@@ -7,7 +7,8 @@ export type MessageIntent =
   | "irrelevant"
   | "command_import"
   | "command_candidates"
-  | "command_status";
+  | "command_status"
+  | "command_reset";
 
 export interface LineWebhookBody {
   destination: string;

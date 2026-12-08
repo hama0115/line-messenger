@@ -144,6 +144,8 @@ if (importCmd.type === "import") {
 }
 assert(parseCommand("候補").type === "candidates", "candidates command");
 assert(parseCommand("状況").type === "status", "status command");
+assert(parseCommand("リセット").type === "reset", "reset command");
+assert(parseCommand("reset").type === "reset", "reset en command");
 assert(parseCommand("ヘルプ").type === "help", "help command");
 assert(parseCommand("こんにちは").type === "none", "none command");
 

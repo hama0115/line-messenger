@@ -282,3 +282,19 @@ export async function logMessage(
 
   if (error) throw new Error(`logMessage: ${error.message}`);
 }
+
+/** Wipe schedule data for one LINE group (cascade via groups delete). */
+export async function resetGroupData(
+  sb: SupabaseClient,
+  lineGroupId: string
+): Promise<{ deleted: boolean; name: string | null }> {
+  const existing = await getGroupByLineId(sb, lineGroupId);
+  if (!existing) {
+    return { deleted: false, name: null };
+  }
+
+  const name = existing.name;
+  const { error } = await sb.from("groups").delete().eq("id", existing.id);
+  if (error) throw new Error(`resetGroupData: ${error.message}`);
+  return { deleted: true, name };
+}
