@@ -22,6 +22,7 @@ import {
 import { parseImportText, parseScheduleIntent } from "../parse/llm";
 import {
   computeCandidates,
+  formatImportSnapshot,
   formatProposalSummary,
   formatStatus,
 } from "../schedule/compute";
@@ -131,6 +132,7 @@ export async function handleTextMessage(
         groupId: group.id,
         lineGroupId,
         userId,
+        displayName,
         body: command.body,
         originalText: text,
       });
@@ -158,6 +160,21 @@ export async function handleTextMessage(
         groupId: group.id,
         lineGroupId,
         userId,
+        text,
+        targetMonth: group.target_month,
+      });
+      return;
+    }
+
+    if (command.type === "confirm") {
+      await handleConfirm({
+        sb,
+        line,
+        replyToken: event.replyToken,
+        groupId: group.id,
+        lineGroupId,
+        userId,
+        displayName,
         text,
         targetMonth: group.target_month,
       });
@@ -212,6 +229,7 @@ async function handleImport(params: {
   groupId: string;
   lineGroupId: string;
   userId: string | null;
+  displayName: string;
   body: string;
   originalText: string;
 }): Promise<void> {
@@ -223,6 +241,7 @@ async function handleImport(params: {
     groupId,
     lineGroupId,
     userId,
+    displayName,
     body,
     originalText,
   } = params;
@@ -256,7 +275,7 @@ async function handleImport(params: {
 
   try {
     // Prefer deterministic parsing so LLM cannot invent unmentioned dates.
-    let parsed = parseImportDeterministic(body, new Date());
+    let parsed = parseImportDeterministic(body, new Date(), displayName);
     if (!parsed.members.length) {
       const year = new Date().getFullYear();
       const today = new Date().toISOString().slice(0, 10);
@@ -427,6 +446,61 @@ async function handleStatus(params: {
       text: formatStatus(members, availability, targetMonth),
     },
   ]);
+}
+
+async function handleConfirm(params: {
+  sb: SupabaseClient;
+  line: LineClient;
+  replyToken: string;
+  groupId: string;
+  lineGroupId: string;
+  userId: string | null;
+  displayName: string;
+  text: string;
+  targetMonth: string | null;
+}): Promise<void> {
+  const {
+    sb,
+    line,
+    replyToken,
+    groupId,
+    lineGroupId,
+    userId,
+    text,
+    targetMonth,
+  } = params;
+
+  const members = await listMembers(sb, groupId);
+  const availability = await listAvailability(sb, groupId);
+  const snapshot = formatImportSnapshot(members, availability, targetMonth);
+
+  await logMessage(sb, {
+    groupId,
+    lineGroupId,
+    userId,
+    text,
+    intent: "command_confirm",
+    handled: true,
+  });
+
+  if (!snapshot) {
+    await line.reply(replyToken, [
+      {
+        type: "text",
+        text:
+          "まだ取り込み用に出せる空きがありません。「取り込み」で空き情報を登録してから、もう一度「いったん確定」してください。",
+      },
+    ]);
+    return;
+  }
+
+  // LINE text limit is 5000; keep a recoverable prefix if somehow huge.
+  const message =
+    snapshot.length <= 4900
+      ? snapshot
+      : `${snapshot.slice(0, 4850)}\n…（長いため省略。メンバーを分けて再取得してください）`;
+
+  await line.reply(replyToken, [{ type: "text", text: message }]);
 }
 
 async function handleReset(params: {
