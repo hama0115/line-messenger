@@ -208,6 +208,10 @@ export function splitMemberBlocks(
     const body = m[2].trim();
     if (!name || !body) continue;
     if (/^(取り込み|インポート|import)$/i.test(name)) continue;
+    // Skip schema placeholders / type names the LLM sometimes echoes.
+    if (/^(string|number|boolean|null|undefined|name|displayName)$/i.test(name)) {
+      continue;
+    }
     blocks.push({ name, body });
   }
   return blocks;

@@ -9,6 +9,7 @@ import {
   listMembers,
   logMessage,
   replaceMemberAvailability,
+  resetGroupData,
   upsertAvailabilityEntries,
   upsertGroup,
   upsertMemberByName,
@@ -159,6 +160,19 @@ export async function handleTextMessage(
         userId,
         text,
         targetMonth: group.target_month,
+      });
+      return;
+    }
+
+    if (command.type === "reset") {
+      await handleReset({
+        sb,
+        line,
+        replyToken: event.replyToken,
+        groupId: group.id,
+        lineGroupId,
+        userId,
+        text,
       });
       return;
     }
@@ -411,6 +425,48 @@ async function handleStatus(params: {
     {
       type: "text",
       text: formatStatus(members, availability, targetMonth),
+    },
+  ]);
+}
+
+async function handleReset(params: {
+  sb: SupabaseClient;
+  line: LineClient;
+  replyToken: string;
+  groupId: string;
+  lineGroupId: string;
+  userId: string | null;
+  text: string;
+}): Promise<void> {
+  const { sb, line, replyToken, groupId, lineGroupId, userId, text } = params;
+
+  const result = await resetGroupData(sb, lineGroupId);
+
+  await logMessage(sb, {
+    groupId: result.deleted ? null : groupId,
+    lineGroupId,
+    userId,
+    text,
+    intent: "command_reset",
+    handled: true,
+  });
+
+  if (!result.deleted) {
+    await line.reply(replyToken, [
+      {
+        type: "text",
+        text: "このグループの登録データはありませんでした。",
+      },
+    ]);
+    return;
+  }
+
+  await line.reply(replyToken, [
+    {
+      type: "text",
+      text:
+        "このグループの空き・候補・メンバー情報を削除しました。\n" +
+        "やり直すときは「取り込み」で空き情報を貼り付けてください。",
     },
   ]);
 }

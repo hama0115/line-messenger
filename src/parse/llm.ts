@@ -68,18 +68,37 @@ function normalizeStatus(raw: unknown): AvailabilityStatus {
   return "free";
 }
 
+function isPlaceholderName(name: unknown): boolean {
+  const n = String(name ?? "").trim();
+  if (!n) return true;
+  return /^(string|number|boolean|null|undefined|name|displayName)$/i.test(n);
+}
+
 function normalizeImport(parsed: ImportParseResult): ImportParseResult {
   return {
     ...parsed,
-    members: (parsed.members ?? []).map((m) => ({
-      ...m,
-      dates: (m.dates ?? [])
-        .filter((d) => d?.date)
-        .map((d) => ({
-          date: String(d.date).slice(0, 10),
-          status: normalizeStatus(d.status),
-        })),
-    })),
+    members: (parsed.members ?? [])
+      .filter((m) => !isPlaceholderName(m?.displayName))
+      .map((m) => ({
+        ...m,
+        displayName: String(m.displayName).trim(),
+        dates: (m.dates ?? [])
+          .filter((d) => d?.date)
+          .map((d) => {
+            const raw = d as {
+              date: string;
+              status: unknown;
+              note?: string;
+              timeNote?: string;
+            };
+            const timeNote = raw.timeNote ?? raw.note;
+            return {
+              date: String(raw.date).slice(0, 10),
+              status: normalizeStatus(raw.status),
+              ...(timeNote ? { timeNote: String(timeNote) } : {}),
+            };
+          }),
+      })),
   };
 }
 
@@ -111,13 +130,16 @@ Return JSON only with this shape:
   "targetMonth": "YYYY-MM",
   "members": [
     {
-      "displayName": "string",
+      "displayName": "<person name exactly as written>",
       "dates": [{"date":"YYYY-MM-DD","status":"free"|"busy"|"maybe","note":"optional time detail"}],
-      "note": "optional string"
+      "note": "optional short Japanese note"
     }
   ],
   "summary": "optional short Japanese summary"
 }
+
+CRITICAL: displayName must be a real person name from the source text.
+Never use placeholders like "string", "name", or "displayName".
 
 Rules:
 - Today is ${today}. Default year for omitted years is ${referenceYear}.

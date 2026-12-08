@@ -2,6 +2,7 @@ export type BotCommand =
   | { type: "import"; body: string }
   | { type: "candidates" }
   | { type: "status" }
+  | { type: "reset" }
   | { type: "help" }
   | { type: "none"; text: string };
 
@@ -28,6 +29,10 @@ export function parseCommand(rawText: string): BotCommand {
     return { type: "status" };
   }
 
+  if (new RegExp(`^(リセット|初期化|reset)${CMD_END}`, "i").test(text)) {
+    return { type: "reset" };
+  }
+
   if (new RegExp(`^(ヘルプ|help|使い方)${CMD_END}`, "i").test(text)) {
     return { type: "help" };
   }
@@ -43,6 +48,7 @@ export const HELP_TEXT = `日程調整ボットの使い方
 ・自分の1日だけ変更 → 普通にメッセージ
 ・他人の分を直す →「取り込み」（その人の行だけ・全日分）
 ・いまの案 →「候補」／提出状況 →「状況」
+・データ消し直し →「リセット」（このグループだけ）
 
 【取り込み】
 取り込み
