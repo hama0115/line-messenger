@@ -173,3 +173,70 @@ export function formatStatus(
 
   return lines.join("\n");
 }
+
+function formatDateMd(dateStr: string): string {
+  const [, m, d] = dateStr.split("-");
+  return `${Number(m)}/${Number(d)}`;
+}
+
+/** One day fragment for re-importable snapshot text. */
+export function formatAvailabilityClause(
+  date: string,
+  status: AvailabilityStatus,
+  timeNote: string | null | undefined
+): string {
+  const day = formatDateMd(date);
+  const note = timeNote?.trim() || "";
+
+  if (status === "busy") {
+    return note ? `${day}は${note}` : `${day}は不可`;
+  }
+  if (status === "maybe") {
+    if (note) {
+      return note.includes("微妙") || note.includes("かも")
+        ? `${day}は${note}`
+        : `${day}は微妙・${note}`;
+    }
+    return `${day}は微妙`;
+  }
+  // free: with a time window, omit redundant 「空き」 (matches legacy snapshot style)
+  return note ? `${day}は${note}` : `${day}は空き`;
+}
+
+/**
+ * Snapshot current availability as paste-ready 取り込み text.
+ * Premise: parsing can drift; when the state looks right, dump a recoverable copy.
+ */
+export function formatImportSnapshot(
+  members: MemberRow[],
+  availability: AvailabilityRow[],
+  targetMonth: string | null
+): string | null {
+  const bodyLines: string[] = [];
+
+  for (const member of members) {
+    const rows = availability
+      .filter(
+        (a) =>
+          a.member_id === member.id &&
+          (!targetMonth || a.date.startsWith(targetMonth)) &&
+          a.status !== "busy"
+      )
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    if (rows.length === 0) continue;
+
+    const clauses = rows.map((r) =>
+      formatAvailabilityClause(r.date, r.status, r.time_note)
+    );
+    bodyLines.push(`${member.display_name}: ${clauses.join("、")}`);
+  }
+
+  if (bodyLines.length === 0) return null;
+
+  return [
+    "（これは「いったん確定」によるメッセージです。）",
+    "取り込み",
+    ...bodyLines,
+  ].join("\n");
+}

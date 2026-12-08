@@ -22,6 +22,7 @@ import {
 import { parseImportText, parseScheduleIntent } from "../parse/llm";
 import {
   computeCandidates,
+  formatImportSnapshot,
   formatProposalSummary,
   formatStatus,
 } from "../schedule/compute";
@@ -175,6 +176,7 @@ export async function handleTextMessage(
         userId,
         displayName,
         text,
+        targetMonth: group.target_month,
       });
       return;
     }
@@ -455,6 +457,7 @@ async function handleConfirm(params: {
   userId: string | null;
   displayName: string;
   text: string;
+  targetMonth: string | null;
 }): Promise<void> {
   const {
     sb,
@@ -463,11 +466,13 @@ async function handleConfirm(params: {
     groupId,
     lineGroupId,
     userId,
-    displayName,
     text,
+    targetMonth,
   } = params;
 
-  const latest = await getLatestProposal(sb, groupId);
+  const members = await listMembers(sb, groupId);
+  const availability = await listAvailability(sb, groupId);
+  const snapshot = formatImportSnapshot(members, availability, targetMonth);
 
   await logMessage(sb, {
     groupId,
@@ -478,43 +483,24 @@ async function handleConfirm(params: {
     handled: true,
   });
 
-  if (!latest) {
+  if (!snapshot) {
     await line.reply(replyToken, [
       {
         type: "text",
         text:
-          "まだ候補日がありません。「取り込み」で空き情報を貼り付けてから確定してください。",
+          "まだ取り込み用に出せる空きがありません。「取り込み」で空き情報を登録してから、もう一度「いったん確定」してください。",
       },
     ]);
     return;
   }
 
-  const candidates = Array.isArray(latest.candidate_dates)
-    ? latest.candidate_dates
-    : [];
+  // LINE text limit is 5000; keep a recoverable prefix if somehow huge.
+  const message =
+    snapshot.length <= 4900
+      ? snapshot
+      : `${snapshot.slice(0, 4850)}\n…（長いため省略。メンバーを分けて再取得してください）`;
 
-  if (candidates.length === 0) {
-    await line.reply(replyToken, [
-      {
-        type: "text",
-        text:
-          `${displayName}さん、いったん確定ですね。\n` +
-          "ただ、いま全員が合う候補日はまだありません。\n" +
-          "空きを追加・修正してから、もう一度「いったん確定」してください。",
-      },
-    ]);
-    return;
-  }
-
-  await line.reply(replyToken, [
-    {
-      type: "text",
-      text:
-        `${displayName}さん、いったんこの候補で進めましょう。\n\n` +
-        latest.summary_text +
-        "\n\n変更があれば通常メッセージか「取り込み」で知らせてください。",
-    },
-  ]);
+  await line.reply(replyToken, [{ type: "text", text: message }]);
 }
 
 async function handleReset(params: {

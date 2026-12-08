@@ -1,11 +1,14 @@
 import {
   computeCandidates,
+  formatAvailabilityClause,
   formatDateJa,
+  formatImportSnapshot,
   formatProposalSummary,
   formatStatus,
 } from "./compute";
 import type { AvailabilityRow, MemberRow } from "../types";
 import { parseCommand } from "../bot/commands";
+import { parseImportDeterministic } from "../parse/dates";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
@@ -136,6 +139,69 @@ assert(formatDateJa("2026-04-12").includes("4/12"), "format date");
 
 const status = formatStatus(members, availability, "2026-04");
 assert(status.includes("太郎"), "status has member");
+
+assert(
+  formatAvailabilityClause("2026-11-02", "free", null) === "11/2は空き",
+  "free clause"
+);
+assert(
+  formatAvailabilityClause("2026-11-04", "free", "夜から") === "11/4は夜から",
+  "free with note"
+);
+assert(
+  formatAvailabilityClause("2026-12-12", "maybe", null) === "12/12は微妙",
+  "maybe clause"
+);
+
+const snapAvail: AvailabilityRow[] = [
+  {
+    id: "s1",
+    group_id: "g1",
+    member_id: "m1",
+    date: "2026-11-02",
+    status: "free",
+    raw_text: null,
+    time_note: null,
+    updated_at: "",
+  },
+  {
+    id: "s2",
+    group_id: "g1",
+    member_id: "m1",
+    date: "2026-11-04",
+    status: "free",
+    raw_text: null,
+    time_note: "夜から",
+    updated_at: "",
+  },
+  {
+    id: "s3",
+    group_id: "g1",
+    member_id: "m2",
+    date: "2026-11-03",
+    status: "free",
+    raw_text: null,
+    time_note: "午後から",
+    updated_at: "",
+  },
+];
+const snap = formatImportSnapshot(members, snapAvail, "2026-11");
+assert(snap, "snapshot exists");
+assert(snap!.startsWith("（これは「いったん確定」によるメッセージです。）"), "snapshot header");
+assert(snap!.includes("\n取り込み\n"), "snapshot has 取り込み");
+assert(snap!.includes("太郎: 11/2は空き、11/4は夜から"), "snapshot taro line");
+assert(snap!.includes("花子: 11/3は午後から"), "snapshot hanako line");
+
+const roundTrip = parseImportDeterministic(
+  snap!.split("\n").slice(2).join("\n"),
+  new Date("2026-11-01T00:00:00Z")
+);
+assert(roundTrip.members.length === 2, "snapshot re-import members");
+const taro = roundTrip.members.find((m) => m.displayName === "太郎")!;
+assert(
+  taro.dates.find((d) => d.date === "2026-11-04")?.timeNote === "夜から",
+  "snapshot re-import time note"
+);
 
 const importCmd = parseCommand("@bot 取り込み\n太郎: 4/10 OK");
 assert(importCmd.type === "import", "import command");
